@@ -1,8 +1,8 @@
 # DHV team starter kit for Claude Code
 
 Install it once if you use Claude Code: the **Code** tab in the Claude app, or Claude in a terminal. It
-keeps chats short enough that your usage limit lasts, and it carries the team's safety rules. It updates
-by itself. (Claude in the browser, Excel, Word or PowerPoint doesn't use it.)
+keeps chats short enough that your usage limit lasts, and it carries the team's safety rules. To update
+it, run the install line again. (Claude in the browser, Excel, Word or PowerPoint doesn't use it.)
 
 **Step-by-step tutorial (Hebrew):** https://claude.ai/artifact/PHpAjVxzq87HML73NUp5ZA (open it signed in to
 your DHV Claude account).
@@ -44,26 +44,25 @@ your DHV Claude account).
 3. **Before a break:** `/handoff`. Come back to a new chat.
 
 ## Install (once, about 5 minutes)
-You need Claude Code working (the **Code** tab in the Claude app, or Claude Code in a terminal). No GitHub
-account is needed: the kit is public.
+You need the Claude app on Windows, with its **Code** tab opened at least once. No Git, no GitHub account
+and no administrator rights are needed. The install runs **outside the chat**, in PowerShell:
 
-1. In the **Code** tab, pick any folder and send Claude this message (copy it whole):
+1. Press **Windows key + R**, type `powershell` and press Enter.
+2. Paste this line into the window and press Enter:
 
-   > Install the DHV team kit. Find the newest `claude.exe` under `%LOCALAPPDATA%\Claude-Data\*\claude-code\`
-   > and run it with each of these, one at a time: `plugin marketplace remove dhv-med` (an error here is
-   > fine), `plugin marketplace add DHV-med/claude-starter-kit`, `plugin install dhv-team@dhv-med`,
-   > `plugin install dhv-band@dhv-med`. Then check that `python --version` shows Python 3 (if not, install
-   > it with `winget install -e --id Python.Python.3.13`), and in `~/.claude/settings.json` set
-   > `"autoUpdate": true` on the `dhv-med` marketplace entry, keeping everything else as it is. Tell me
-   > which dhv-team version is installed.
+   ```powershell
+   irm https://raw.githubusercontent.com/DHV-med/claude-starter-kit/main/install.ps1 | iex
+   ```
 
-   If Windows asks for an administrator name and password while installing, stop and call IT.
-   (Typing `/plugin` in the app opens its plugin screen instead; the message above is the reliable way.
-   In Claude in a terminal the same four commands start with `claude`.)
-2. Close the Claude app completely and open it again, start a new chat and press **Start** in the row
-   above the prompt (or type `/start`). It walks you through the set-up in a few short stages; every
-   stage can be skipped. Until you run it, Claude answers in Hebrew.
-3. `/guide` shows how to use Claude well and every command the kit adds.
+   It downloads the kit as a zip into your user folder, adds it to Claude Code, installs Python for your
+   user if it is missing, and offers to restart Claude (press Enter). Pasted into a Claude chat it does
+   not work.
+3. In the **Code** tab start a new chat and press **Start** in the row above the prompt (or type
+   `/start`). It walks you through the set-up in a few short stages; every stage can be skipped. Until
+   you run it, Claude answers in Hebrew.
+4. `/guide` shows how to use Claude well and every command the kit adds.
+
+**To update:** run the same line again. Your settings stay.
 
 Opening a DHV-med tool repo also offers the kit by itself.
 
@@ -107,8 +106,14 @@ dhv-team@dhv-med`, then with `plugin uninstall dhv-band@dhv-med`." Close the app
   you use and nothing else; never add wording about messages being seen or sent (not true, it worries people).
 - `python tests/test_gate.py` checks the hooks (both languages, the switches, the launcher with and
   without Python) and the skill files, without starting Claude.
-- Bump `version` in `plugins/dhv-team/.claude-plugin/plugin.json` on every change, so everyone's copy
-  updates.
+- Bump `version` in `plugins/dhv-team/.claude-plugin/plugin.json` on every change, so the version the
+  install prints shows which copy a person has.
+- `install.ps1` is the colleague install (one `irm | iex` line in PowerShell). It downloads this repo's
+  `main` as a zip into `~/.claude/dhv-kit`, swaps the old copy out whole, re-adds it as a folder
+  marketplace named `dhv-med` (replacing an older GitHub one) and installs both plugins. A folder
+  marketplace never updates by itself: colleagues update by running the line again. Chosen over a
+  message for Claude to run, which failed on PCs without Git, in Auto mode and on an empty budget. Keep
+  it ASCII and free of `exit` (it runs inside the person's own window).
 - Before anything goes to a colleague: `python tools/build_kit.py` (a dry run: tests, Claude's
   validator, the privacy line, the version, a scan for internal names, the file count). It refuses
   while any of them fails; `--build` then writes `dist/dhv-team-<version>.zip`.
