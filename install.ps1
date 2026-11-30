@@ -53,6 +53,23 @@
     }
     Say '[1/4] Found Claude Code.'
 
+    # Tool builders may have a different plugin source under the same name (the team's private one).
+    # The kit replaces only its own: an old GitHub install of this repo, or this folder. Anything else
+    # stops here, before anything is changed.
+    $known = Join-Path $env:USERPROFILE '.claude\plugins\known_marketplaces.json'
+    if (Test-Path $known) {
+        try { $entry = (Get-Content -Raw -Encoding UTF8 $known | ConvertFrom-Json).'dhv-med' } catch { $entry = $null }
+        if ($entry -and $entry.source) {
+            $s = $entry.source
+            $where = (@($s.repo, $s.url, $s.path) | Where-Object { $_ }) -join ' '
+            $ours = ($where -match 'claude-starter-kit') -or ($s.path -and ($s.path.TrimEnd('\') -ieq $kitDir))
+            if (-not $ours) {
+                Fail "This computer already has a different DHV plugin source ($where). Nothing was changed. Tell Dan Ofek before installing the kit here."
+                return
+            }
+        }
+    }
+
     # 2. Download the kit as a zip (no Git needed) and unpack it in a temporary folder.
     $work = Join-Path $env:TEMP ('dhv-kit-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force $work | Out-Null
