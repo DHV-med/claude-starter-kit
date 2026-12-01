@@ -36,8 +36,11 @@
     Say 'Installing the DHV team kit for Claude. This takes about a minute.' 'Cyan'
     Say ''
 
-    # 1. Claude Code: the copy the Claude app downloaded for its Code tab, else one on PATH.
-    $claude = Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue |
+    # 1. Claude Code: the copy the Claude app downloaded for its Code tab, else one on PATH. The app keeps it
+    #    in Claude-Data when signed in to claude.ai, and in Claude-3p when it runs through the company gateway
+    #    (a gateway-only PC has no Claude-Data folder at all).
+    $claude = Get-ChildItem "$env:LOCALAPPDATA\Claude-Data\*\claude-code\*\*\claude.exe",
+                            "$env:LOCALAPPDATA\Claude-3p\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue |
               Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
     if (-not $claude) {
         $cmd = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -51,7 +54,7 @@
         Fail 'Claude Code was not found on this computer. Open the Claude app, click the Code tab once and wait until it loads. Then run the same line again.'
         return
     }
-    Say '[1/4] Found Claude Code.'
+    Say '[1/5] Found Claude Code.'
 
     # Tool builders may have a different plugin source under the same name (the team's private one).
     # The kit replaces only its own: an old GitHub install of this repo, or this folder. Anything else
@@ -87,7 +90,7 @@
         Fail 'The download does not look like the kit.'
         return
     }
-    Say '[2/4] Downloaded the kit.'
+    Say '[2/5] Downloaded the kit.'
 
     # 3. Put it in a fixed folder (the old copy is swapped out whole), then add it to Claude Code.
     $new = "$kitDir.new"
@@ -105,6 +108,12 @@
     }
     Remove-Item -Recurse -Force $old, $work -ErrorAction SilentlyContinue
 
+    # Claude Code's settings file is changed below (by Claude Code itself, then by step 4): keep the person's
+    # own copy from before the kit's first install, never overwritten.
+    $settingsPath = Join-Path $env:USERPROFILE '.claude\settings.json'
+    $backup = "$settingsPath.before-dhv-kit"
+    if ((Test-Path $settingsPath) -and -not (Test-Path $backup)) { Copy-Item $settingsPath $backup -ErrorAction SilentlyContinue }
+
     # An earlier install (from GitHub, which needed Git) used the same name; replace it with this folder.
     Claude @('plugin', 'marketplace', 'remove', 'dhv-med') | Out-Null
     $r = Claude @('plugin', 'marketplace', 'add', $kitDir)
@@ -121,9 +130,54 @@
         if (-not $block -or $block -notmatch 'enabled') { Fail "$plugin is not showing as installed and enabled in Claude Code."; return }
         if ($plugin -eq 'dhv-team' -and $block -match 'Version:\s*([\d.]+)') { $version = $Matches[1] }
     }
-    Say '[3/4] Installed the kit in Claude Code.'
+    Say '[3/5] Installed the kit in Claude Code.'
 
-    # 4. Python runs the kit's automatic stop. Without it the kit still works, minus that stop.
+    # 4. The kit's defaults, in Claude Code's own settings file (the Code tab reads it, through the gateway
+    #    too). Each is written only where the file has no value of its own, so running the line again never
+    #    undoes a choice the person made. Why each one (docs/decisions/2026-12.md in the kit's project):
+    #    - model sonnet: new chats opened on Opus, which uses up the limit much faster (session 1, 30.11).
+    #      On gateway seats the company's model list may still decide the starting model.
+    #    - CLAUDE_CODE_SUBAGENT_MODEL sonnet: Claude's helpers otherwise take the chat's model, Opus included.
+    #    - autoCompactWindow 300000: Claude summarises a long chat at about 267k (the window less its 33k
+    #      buffer) instead of near 1M. Well above the kit's own stop (200k), so the stop comes first; it matters
+    #      where the stop is off (no Python). The row's "chat N%" then counts against 300k, not 1M.
+    #    - CLAUDE_CODE_DISABLE_FAST_MODE: fast mode uses up the limit far faster per message.
+    # A file this step cannot read is left exactly as it was (the copy from step 3 is there either way).
+    try {
+        $s = $null
+        if (Test-Path $settingsPath) {
+            $raw = [IO.File]::ReadAllText($settingsPath)
+            if ($raw.Trim()) { $s = $raw | ConvertFrom-Json -ErrorAction Stop }
+        }
+        if ($null -eq $s) { $s = New-Object psobject }
+        if ($s -isnot [Management.Automation.PSCustomObject]) { throw 'the file is not a settings object' }
+        $added = @()
+        $ownModel = ($null -ne $s.PSObject.Properties['model'])
+        if (-not $ownModel) { $s | Add-Member -NotePropertyName model -NotePropertyValue 'sonnet'; $added += 'model' }
+        if ($null -eq $s.PSObject.Properties['autoCompactWindow']) {
+            $s | Add-Member -NotePropertyName autoCompactWindow -NotePropertyValue 300000; $added += 'autoCompactWindow'
+        }
+        if ($null -eq $s.PSObject.Properties['env']) { $s | Add-Member -NotePropertyName env -NotePropertyValue (New-Object psobject) }
+        if ($s.env -is [Management.Automation.PSCustomObject]) {
+            foreach ($pair in @(, @('CLAUDE_CODE_SUBAGENT_MODEL', 'sonnet')) + @(, @('CLAUDE_CODE_DISABLE_FAST_MODE', '1'))) {
+                if ($null -eq $s.env.PSObject.Properties[$pair[0]]) {
+                    $s.env | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1]; $added += $pair[0]
+                }
+            }
+        }
+        if ($added.Count) {
+            New-Item -ItemType Directory -Force (Split-Path $settingsPath) | Out-Null
+            # UTF-8 without the byte-order mark Windows PowerShell adds by default.
+            [IO.File]::WriteAllText($settingsPath, ($s | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding $false))
+        }
+        if (-not $added.Count) { Say '[4/5] The kit''s defaults are already set.' }
+        elseif ($ownModel) { Say '[4/5] Set the kit''s defaults (your own choice of model is kept).' }
+        else { Say '[4/5] Set the kit''s defaults.' }
+    } catch {
+        Say '[4/5] The kit''s defaults could not be set; your Claude settings were left as they were. The kit works without them.' 'Yellow'
+    }
+
+    # 5. Python runs the kit's automatic stop. Without it the kit still works, minus that stop.
     $py = $null
     foreach ($name in 'python', 'py') {
         if (-not (Get-Command $name -CommandType Application -ErrorAction SilentlyContinue)) { continue }
@@ -131,16 +185,16 @@
         if ($LASTEXITCODE -eq 0 -and $v -match 'Python 3') { $py = $v; break }
     }
     if ($py) {
-        Say '[4/4] Python is already installed.'
+        Say '[5/5] Python is already installed.'
     } elseif ($test) {
-        Say '[4/4] Python is missing (test run: not installing it).'
+        Say '[5/5] Python is missing (test run: not installing it).'
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
-        Say '[4/4] Installing Python for your user only (the kit needs it for its automatic stop)...'
+        Say '[5/5] Installing Python for your user only (the kit needs it for its automatic stop)...'
         & winget install -e --id Python.Python.3.13 --scope user --source winget --silent --accept-package-agreements --accept-source-agreements | Out-Null
         if ($LASTEXITCODE -eq 0) { Say '      Python installed.' }
         else { Say '      Python could not be installed. The kit works, but its automatic stop stays off. Tell Dan Ofek.' 'Yellow' }
     } else {
-        Say '[4/4] Python is missing. The kit works, but its automatic stop stays off. Tell Dan Ofek.' 'Yellow'
+        Say '[5/5] Python is missing. The kit works, but its automatic stop stays off. Tell Dan Ofek.' 'Yellow'
     }
 
     Say ''
@@ -148,7 +202,8 @@
     Say ''
 
     # Claude loads the kit when it starts, so restart it (the app; Code tab chats are kept).
-    $appPaths = '*\WindowsApps\Claude_*\Claude.exe', '*\AnthropicClaude\app-*\claude.exe', '*\Claude-Data\*\claude-code\*'
+    $appPaths = '*\WindowsApps\Claude_*\Claude.exe', '*\AnthropicClaude\app-*\claude.exe', '*\Claude-Data\*\claude-code\*',
+                '*\Claude-3p\claude-code\*'
     $running = @(Get-Process -Name claude -ErrorAction SilentlyContinue | Where-Object {
         $path = $_.Path; $path -and @($appPaths | Where-Object { $path -like $_ }).Count })
     $start = Get-StartApps -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Claude' } | Select-Object -First 1
