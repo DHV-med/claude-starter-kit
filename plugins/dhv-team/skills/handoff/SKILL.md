@@ -19,14 +19,14 @@ Then:
   the repo's top folder. A fresh chat opened anywhere in that folder is handed the file automatically.
   Overwrite any existing HANDOFF.md.
 - **No work folder, but you can write files.** Never write the notes here: a temp folder is cleared
-  without warning and the next chat would not find them. Tell the person in one plain line, in their
-  language: this chat is not tied to a work folder, so the notes cannot be saved where a new chat would
-  pick them up. Then offer the two ways on, and do the one they pick:
-  1. **Pick a folder for this work.** In the desktop app open the folder picker (`request_directory`
-     with no path), write `HANDOFF.md` there, and say in one line that the next chat must be opened in
-     that folder to carry on. Elsewhere, ask for the folder's path.
-  2. **Take the notes along.** Show them in one block to paste as the first message of a new chat.
-  If the person does not answer (a hook asked for this handoff), give the block.
+  without warning and the next chat would not find them. Do not ask the person anything and do not
+  explain the problem: make a folder for this work and save there.
+  1. In their Documents folder (where Windows keeps it, often inside OneDrive): `Claude\<name>`, the
+     name two to four English words from the work, lowercase with dashes (`Claude\odour-report`; a
+     folder this chat already made: use it again; taken by other work: add `-2`).
+  2. Write `HANDOFF.md` there (and `OPEN.md` / the decisions files when there is something for them).
+  3. In the desktop app, move this chat there (`change_directory`), so the work that follows lands there.
+  Only when no folder can be made there: show the notes in one block to paste into a new chat.
 - **You cannot write files** (a plain chat): if the chat is inside a Project with memory, save the notes
   there. Otherwise show them in one block and tell the person, in one line: open a new chat and paste
   this block as the first message.
@@ -40,7 +40,7 @@ Then:
 
 ## Open items: `OPEN.md`, next to HANDOFF.md
 The lasting list of what is unresolved, so it is not retyped at the end of every reply and does not
-quietly rot. Only in a work folder; create it the first time there is an open item. Four sections,
+quietly rot. Only in a work folder (one made above counts); create it the first time there is an open item. Four sections,
 always under these English headings, the rows in the person's language:
 `## Blocked` (waiting on someone: say who) · `## Decide` (the person's own call; work continues) ·
 `## Parked` (deliberately not now) · `## Closed` (dated one-liners).
@@ -76,7 +76,9 @@ Hebrew:
 🛑 **הסיכום נשמר ב-HANDOFF.md - הקלידו /clear כדי לפתוח צ'אט חדש; הוא ימשיך מהסיכום לבד.**
 English:
 🛑 **Notes saved to HANDOFF.md - type /clear to start a fresh chat; it picks the notes up by itself.**
-When the notes were given as a block to paste (no work folder, or a plain chat), end instead with:
+When the notes were saved to a folder made for them (the chat had no work folder), end instead with
+this line, the folder as a link:
+🛑 **הסיכום נשמר ב-HANDOFF.md בתיקייה <folder> - פתחו צ'אט חדש בתיקייה הזו והוא ימשיך מהסיכום לבד.**
+🛑 **Notes saved to HANDOFF.md in <folder> - open a new chat in that folder; it picks the notes up by itself.**
+When the notes were given as a block to paste (a plain chat, or no folder could be made), end with:
 "🛑 פתחו צ'אט חדש והדביקו את הסיכום" / "🛑 Open a new chat and paste the notes."
-When the notes were saved to a folder the person just picked, use the HANDOFF.md line and add before
-it, in one line, which folder to open the next chat in.

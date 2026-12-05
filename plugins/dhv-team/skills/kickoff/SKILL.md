@@ -24,14 +24,25 @@ Read the source first (the email, meeting summary or pasted text) and fill in:
     Goes to:     internal, or client-facing (it leaves the company)
     Checked by:  who can tell the output is right (a colleague who knows the data, or nobody yet)
 
-Ask only the gaps, **one question per message**, the likely answer first, at most 4 questions. Never
-ask what a search of the files or mailbox can answer. Show the filled brief in about 6 lines and go on.
+Ask only the gaps, in **one question-tool call** (buttons, the likely answer first and marked
+Recommended), at most 4 questions; with no question tool, one question per message. A gap nobody can
+fill yet is written "unknown" and goes to OPEN.md, not asked twice. Never ask what a search of the files
+or mailbox can answer. Show the filled brief in about 6 lines and go on.
 
 ## 2. The work folder
-Ask which folder this work lives in, if the person has not said. Never use a temp or scratch folder, the
-home folder itself, or Desktop, Documents or Downloads themselves (a new subfolder of them is fine;
-offer to create one). Create the folder if needed, then lay these starter files in it, skipping any
-that already exist (never overwrite):
+Settle it in one step, without a round of questions:
+- **Already known:** the person named a folder, or this chat already runs in a work folder (not a temp
+  or scratch folder, the home folder, Desktop, Documents or Downloads themselves, or `.claude`). Use it.
+- **Otherwise one button question** (the question tool; load it first if needed): "Do you have a folder
+  for this work?" - make one for me (Recommended) / I have one, I'll pick it. "I'll pick it" opens the
+  folder picker where the app has one (`request_directory`), or takes the path they type.
+- **Make one** (also when they do not answer or are unsure): in their Documents folder (where Windows
+  keeps it, often inside OneDrive), `Claude\<name>`, the name two to four English words from the work,
+  lowercase with dashes (`Claude\holit-odour-survey`; add `-2` if it exists). Create it without asking.
+- **Then move the chat there.** In the desktop app, `change_directory` to the folder, so the notes and
+  the long-chat stop see a work folder; elsewhere, say to open Claude in that folder next time. Tell
+  them in one line where it is, the folder as a link.
+Lay these starter files in it, skipping any that already exist (never overwrite):
 - `HANDOFF.md`: the brief, current state, and the next step.
 - `OPEN.md`: four sections in this order, each a table with the header `| # | item | trigger |`:
   `## Blocked` (waiting on someone: say who), `## Decide` (the person's own call; work continues),
@@ -95,4 +106,4 @@ what done looks like.
 - Build or draft the deliverable during kickoff.
 - Present a guess as known.
 - Skip steps 3.1-3.2 because the project "feels new"; they take minutes and a miss costs days.
-- Ask what a search can answer, or more than 4 questions.
+- Ask what a search can answer, or more than 4 questions; ask where the folder goes more than once.

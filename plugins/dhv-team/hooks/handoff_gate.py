@@ -27,9 +27,16 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 # auto-compact acts before the first line; the usage line still applies.
 # Per seat: (first handoff line, then every, usage line in list-price dollars - only a weight, never
 # shown to the person). A gateway seat has a small monthly budget ($15 by default, a typical chat $2-4),
-# so its lines come earlier. The seat is written by /start; see seat_of().
-SEAT_LINES = {"team": (200_000, 100_000, 12.0), "gateway": (100_000, 50_000, 3.0)}
+# so its later lines and its usage line come sooner. Its first line was 100k until 2026-12-02: a desktop
+# chat now starts near 100k, so the stop fired on a colleague's first reply (2.12). The seat is
+# written by /start; see seat_of().
+SEAT_LINES = {"team": (200_000, 100_000, 12.0), "gateway": (200_000, 50_000, 3.0)}
 NUDGE_EVERY = 3        # prompts between nudges once the gate has fired
+# No stop before the person's third message: a chat's fixed start (rules, tools, skills) is already large,
+# and a stop that early saves nothing - the cost of reading it has been paid. Nor in a chat that opened
+# with /start: the tour keeps its place in dhv-kit.json, and a forced handoff there broke it (2.12).
+MIN_PROMPTS = 3
+START_CMD = re.compile(r"(?:^|<command-name>)\s*/(?:dhv-team:)?start(?:\s|<|$)")
 # Claude Code caps what a hook's stdout may add to a chat at 10,000 characters; past it Claude gets a
 # file path and a 2,000-character preview, which would cut the rules too (code.claude.com/docs/en/hooks,
 # checked 2026-11-17). So the whole start output stays under this, rules first.
@@ -51,7 +58,8 @@ BANNER_LINE = {
            "לבד.**"),
 }
 # Claude's own reply ends with one of these after a handoff. The third is Dan's personal banner; the
-# last two close a handoff in a chat with no work folder (the notes were given as a block to paste).
+# last two close a handoff whose notes were given as a block to paste (a plain chat, or no folder could
+# be made). Notes saved to a new folder under Documents close with the HANDOFF.md line, so they match too.
 BANNERS = ("\U0001F6D1 **Notes saved to HANDOFF.md", "\U0001F6D1 **הסיכום נשמר ב-HANDOFF.md",
            "\U0001F6D1 **Handoff done (", "\U0001F6D1 Open a new chat and paste the notes",
            "\U0001F6D1 פתחו צ'אט חדש והדביקו את הסיכום")
@@ -120,7 +128,8 @@ TEXT = {
                   "start. Your notes are saved in HANDOFF.md - type /clear whenever you are ready and the "
                   "fresh chat carries on from them."),
         "nudge_none": ("Each message in this chat now uses several times more of your usage limit than at the "
-                       "start. Open a new chat and paste the notes Claude gave you; it carries on from them."),
+                       "start. Your notes are saved: open a new chat in the folder Claude named (or paste the "
+                       "notes it gave you) and it carries on from them."),
     },
     "he": {
         "minutes": "%d דקות", "hours": "%.0f שעות",
@@ -133,10 +142,18 @@ TEXT = {
                       "אם זה משהו חדש: שלחו קודם /handoff ואחר כך /clear."),
         "nudge": ("כל הודעה בצ'אט הזה צורכת עכשיו פי כמה ממכסת השימוש מאשר בהתחלה. הסיכום שמור ב-HANDOFF.md - "
                   "הקלידו /clear כשנוח לכם, והצ'אט החדש ימשיך ממנו."),
-        "nudge_none": ("כל הודעה בצ'אט הזה צורכת עכשיו פי כמה ממכסת השימוש מאשר בהתחלה. פתחו צ'אט חדש "
-                       "והדביקו בו את הסיכום ש-Claude נתן לכם; הוא ימשיך ממנו."),
+        "nudge_none": ("כל הודעה בצ'אט הזה צורכת עכשיו פי כמה ממכסת השימוש מאשר בהתחלה. הסיכום שמור: פתחו "
+                       "צ'אט חדש בתיקייה ש-Claude ציין (או הדביקו בו את הסיכום שקיבלתם), והוא ימשיך ממנו."),
     },
 }
+
+
+def shown(text, lang):
+    """A line the app itself prints to the person (a held message, a nudge). The app puts its own English
+    words in front and lays the notice out left to right, which scrambled a Hebrew sentence with Latin
+    words in it (6.12). So Hebrew starts on a line of its own, inside a right-to-left isolate (U+2067 ..
+    U+2069), which keeps its word order whatever the direction of the box around it."""
+    return "\n\u2067%s\u2069" % text if lang == "he" else text
 
 
 def longpath(p):
@@ -192,10 +209,11 @@ def no_work_folder(cwd):
 NO_FOLDER_RULE = (
     "This chat has no work folder: it runs in %s, a temporary or catch-all place. Files written here can "
     "be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or "
-    "DECISIONS.md here. When the person starts work that will produce files or outlast this chat, tell "
-    "them so once, in one plain line, and offer to pick a folder for it (in the desktop app: the folder "
-    "picker, `request_directory` with no path, then `change_directory` to move this chat there; "
-    "elsewhere: ask them to open Claude in that folder).")
+    "DECISIONS.md here. When the work here produces a file to keep or notes to save, do not ask where: "
+    "make a folder for it in the Documents folder (where Windows keeps it, often inside OneDrive), "
+    "`Claude\\<name>`, the name two to four English words from the work, lowercase with dashes; save "
+    "there and say in one plain line where it is, the folder as a link. In the desktop app also move "
+    "this chat there (`change_directory`). A folder the person names always wins.")
 
 
 def levels(ctx, dollars, L):
@@ -245,16 +263,50 @@ def main_step(line):
     return o, msg, u
 
 
+ASK_TOOL = "AskUserQuestion"   # the app's button questions; an answer to one is the person's message too
+
+
+def user_text(o):
+    """The text of a user line the person sent (typed, or a command they ran), or None for everything else
+    the log files as "user": tool results (button answers are counted apart, in scan), a skill's own text
+    (isMeta), background notices and the echo of a local command."""
+    if o.get("type") != "user" or o.get("isSidechain") or o.get("isMeta"):
+        return None
+    content = (o.get("message") or {}).get("content")
+    if isinstance(content, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return None
+        text = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+    elif isinstance(content, str):
+        text = content
+    else:
+        return None
+    if text.lstrip().startswith(("<local-command-", "<task-notification", "<system-reminder")):
+        return None
+    origin = (o.get("origin") or {}).get("kind")
+    if origin and origin != "human" and "<command-name>" not in text:
+        return None                              # a notice the app sent, not the person
+    return text
+
+
 def scan(path, L):
     """One pass over the transcript: context now, dollars, whether this turn already printed a handoff
-    banner, and the highest levels past firings announced (so a lost marker file can never make the
-    same line fire twice). Streaming repeats usage on every chunk of one reply, so usage is kept per
-    message id and summed once."""
+    banner, the highest levels past firings announced (so a lost marker file can never make the same line
+    fire twice), how many messages the person sent, and whether the chat opened with /start. Streaming
+    repeats usage on every chunk of one reply, so usage is kept per message id and summed once."""
     per, last = {}, None
     last_prompt = last_banner = -1
     seen = {"ctx": 0, "cost": 0}
+    sent, tour, asks = 0, False, set()
     with open(longpath(path), encoding="utf-8", errors="ignore") as fh:
         for i, line in enumerate(fh):
+            if ASK_TOOL in line and '"tool_use"' in line:
+                try:
+                    blocks = (json.loads(line).get("message") or {}).get("content") or []
+                except Exception:
+                    blocks = []
+                asks.update(b.get("id") for b in blocks if isinstance(b, dict)
+                            and b.get("type") == "tool_use" and b.get("name") == ASK_TOOL)
             if TAG in line:
                 m = re.search(r"handoff line (\d+), usage line (\d+)", line)
                 if m:
@@ -278,6 +330,14 @@ def scan(path, L):
                     if isinstance(content, str) or not any(
                             isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
                         last_prompt = i
+                    text = user_text(o)
+                    if text is not None:
+                        tour = tour or (sent == 0 and START_CMD.search(text) is not None)
+                        sent += 1
+                    elif asks and not o.get("isSidechain") and any(
+                            isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in asks
+                            for b in blocks):
+                        sent += 1                # the person answered a button question
             step = main_step(line)
             if not step:
                 continue
@@ -290,7 +350,8 @@ def scan(path, L):
             per[msg.get("id") or o.get("uuid")] = (u, (msg.get("model") or "").lower())
             last = u
     dollars = sum(cost(u, model) for u, model in per.values())
-    return (used(last) if last else 0), dollars, last_banner > last_prompt, seen
+    return {"ctx": used(last) if last else 0, "dollars": dollars, "done": last_banner > last_prompt,
+            "seen": seen, "sent": sent, "tour": tour}
 
 
 def last_step(path):
@@ -357,20 +418,22 @@ def stop(ev):
     if not tp or not os.path.isfile(longpath(tp)):
         return
     L = lines(conf)
-    ctx, dollars, done, announced = scan(tp, L)
-    if not ctx:
+    s = scan(tp, L)
+    if not s["ctx"]:
         return
-    ctx_level, cost_level = levels(ctx, dollars, L)
+    ctx_level, cost_level = levels(s["ctx"], s["dollars"], L)
     seen = read_marker(sid) or {"ctx": 0, "cost": 0, "prompts": 0}
     for k in ("ctx", "cost"):
-        seen[k] = max(seen.get(k, 0), announced[k])
-    if done:
+        seen[k] = max(seen.get(k, 0), s["seen"][k])
+    if s["done"]:
         # A handoff (manual /handoff too) just happened: record the levels and stay quiet.
         # Only past a line: a marker is what turns on the nudges, and an early /handoff needs none.
         if ctx_level or cost_level:
             seen.update(ctx=max(seen["ctx"], ctx_level), cost=max(seen["cost"], cost_level))
             write_marker(sid, seen)
         return
+    if s["tour"] or s["sent"] < MIN_PROMPTS:
+        return                                   # both lines wait: see MIN_PROMPTS
     if ctx_level <= seen["ctx"] and cost_level <= seen["cost"]:
         return
     seen.update(ctx=max(seen["ctx"], ctx_level), cost=max(seen["cost"], cost_level), prompts=0)
@@ -381,11 +444,12 @@ def stop(ev):
     cwd = ev.get("cwd") or os.getcwd()
     if no_work_folder(cwd):
         # No folder was picked for this chat: notes written here would sit in a temp folder nobody finds.
+        # Until 3.1.2 the person was asked to pick a folder or paste the notes; that read as friction.
         reason = head + (
-            "Run the handoff skill now. This chat has no work folder (it runs in %s), so do not write the "
-            "notes to a file here: tell the person so in one plain line, offer to pick a folder for this "
-            "work, and otherwise give the notes as one block to paste into a new chat. End your reply "
-            "with the skill's closing line for the case that applied." % cwd)
+            "Run the handoff skill now. This chat has no work folder (it runs in %s), so write nothing "
+            "here and ask the person nothing: follow the skill's no-work-folder case, which saves the notes "
+            "in a new folder under their Documents folder and says where. End your reply with the skill's "
+            "closing line for that case." % cwd)
     else:
         reason = head + (
             "Run the handoff skill now (it writes HANDOFF.md in the work folder) and end your reply with "
@@ -512,7 +576,7 @@ def cold(ev):
     # notes written at the end of the work, not before it went on
     current = os.path.isfile(longpath(notes)) and os.path.getmtime(longpath(notes)) >= then.timestamp() - 300
     away = t["minutes"] % idle if idle < 120 else t["hours"] % (idle / 60)
-    reason = t["cold_head"] % away + (t["cold_current"] if current else t["cold_none"])
+    reason = shown(t["cold_head"] % away + (t["cold_current"] if current else t["cold_none"]), conf["language"])
     # the desktop app shows only a stop reason; a block's reason reaches the log alone (tested 2026-11-19)
     print(json.dumps({"continue": False, "stopReason": reason, "decision": "block", "reason": reason}))
     return True
@@ -531,7 +595,7 @@ def nudge(ev, conf):
     if seen["prompts"] % NUDGE_EVERY:
         return None
     key = "nudge_none" if no_work_folder(ev.get("cwd") or os.getcwd()) else "nudge"
-    return TEXT[conf["language"]][key]
+    return shown(TEXT[conf["language"]][key], conf["language"])
 
 
 # "Does this already exist?" in the words people use. A rule in the team rules was not enough for the

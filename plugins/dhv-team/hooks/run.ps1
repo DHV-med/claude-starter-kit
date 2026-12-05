@@ -57,7 +57,7 @@ try {
         if ($here -eq $b -or $here.StartsWith($b + '\')) { $none = $true }
     }
     if ($none) {
-        $parts += 'This chat has no work folder: it runs in ' + $cwd + ', a temporary or catch-all place. Files written here can be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or DECISIONS.md here. When the person starts work that will produce files or outlast this chat, tell them so once, in one plain line, and offer to pick a folder for it (in the desktop app: the folder picker, `request_directory` with no path, then `change_directory` to move this chat there; elsewhere: ask them to open Claude in that folder).'
+        $parts += 'This chat has no work folder: it runs in ' + $cwd + ', a temporary or catch-all place. Files written here can be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or DECISIONS.md here. When the work here produces a file to keep or notes to save, do not ask where: make a folder for it in the Documents folder (where Windows keeps it, often inside OneDrive), `Claude\<name>`, the name two to four English words from the work, lowercase with dashes; save there and say in one plain line where it is, the folder as a link. In the desktop app also move this chat there (`change_directory`). A folder the person names always wins.'
     }
     # The nearest HANDOFF.md from here up to the top of the git repo; outside a repo, this folder only.
     $notes = Join-Path $cwd 'HANDOFF.md'

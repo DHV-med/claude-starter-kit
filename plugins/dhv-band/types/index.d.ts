@@ -35,6 +35,12 @@ declare module 'claude-code' {
       isHidden: boolean
       /** True until the person finished a first /start stage: the band offers a Start button. */
       needsStart: boolean
+      /** What the chat has cost so far in US dollars (the engine's /cost estimate); null before a reading. */
+      usd: number | null
+      /** Monthly budget used, 0-100+, when the gateway reports a spend limit; null otherwise. */
+      budget: number | null
+      /** True on a pay-per-use seat: only then are dollars drawn. */
+      isPaid: boolean
       warm: Shaped<Warm>
     }
   }

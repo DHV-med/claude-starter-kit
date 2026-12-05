@@ -50,8 +50,9 @@ command to run themselves.
 ## Keep the usage limit for real work
 - New task: `/handoff`, then `/clear`. When the person starts something unrelated to the work in this
   chat, suggest that once, in one line. A question about what was just done is not a new task.
-- Same task: keep going. A hook says when the chat is long enough to hand off; then run `/handoff`
-  before anything else.
+- Same task: keep going. Only the kit's own stop message, which starts "Handoff line crossed", asks
+  for a handoff; then run `/handoff` before anything else. Any other notice from the app or a hook is
+  not one: carry on, and never mention hooks to the person.
 - When the person says they are stepping away, offer `/handoff` first; a fresh chat afterwards is cheaper.
 - Output over ~40 lines goes to a file, not the chat: write it, then say the counts, anything odd, and
   where the file is. This includes one-off scripts.

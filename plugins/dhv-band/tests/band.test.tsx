@@ -3,13 +3,26 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import {
+  COLD_WORDS,
   MINUTE,
+  awayText,
+  budgetText,
   chatText,
   clockText,
+  coldHoldFromSettings,
+  coldLine,
+  coldQuestion,
   commandName,
+  costText,
+  hasOwnColdGate,
+  isPaidSeat,
   langFromSettings,
+  lastColdStep,
   needsStartFromSettings,
   lifetimeFromTranscript,
+  parentDir,
+  safeId,
+  seatFromSettings,
 } from '../hooks/logic'
 
 const T0 = 1_000_000_000
@@ -53,26 +66,76 @@ type World = {
   store?: Record<string, unknown>
   /** cache tokens the keep-warm fork reports reading. */
   forkReads?: number
+  /** ANTHROPIC_BASE_URL as the engine's environment has it. */
+  baseUrl?: string
+  /** the rate-limit windows the engine reports (kind, percent used). */
+  windows?: ReadonlyArray<{ kind: string; percentUsed: number }>
+  /**
+   * Other files by path, with their modified time: given, they are the whole
+   * file system beside dhv-kit.json and the transcript; absent, every other
+   * path exists and reads empty.
+   */
+  files?: Record<string, { text: string; mtimeMs?: number }>
+  /** Files the plugin wrote, path to text. */
+  writes?: Record<string, string>
+  /** What the cold-chat question is answered: a label, or 'close' to close it. */
+  answer?: string
+  /** The questions the plugin asked. */
+  asked?: string[]
 }
+
+/** Where the engine says this chat's transcript is (`$.session.info()`). */
+const TRANSCRIPT = '/t/chat.jsonl'
+/** What the chat has cost so far, as the engine's /cost has it: present on every seat. */
+const COST = { usd: 0.8412 }
 
 /** The engine beneath the plugin, then a session start. */
 async function boot($: Engine, on: On, w: World) {
   const clock = mock.clock(on, { now: T0 })
   mock.store(on, w.store ?? {})
-  mock.env(on, { USERPROFILE: '/home/someone' })
+  mock.env(on, { USERPROFILE: '/home/someone', ...(w.baseUrl ? { ANTHROPIC_BASE_URL: w.baseUrl } : {}) })
   const forks: string[] = []
   on('command.register', () => ({ value: { command: 'band' } }))
   on('command.list', () => ({ value: [] }))
   on('session.usage', () => ({
-    value: { startedAt: T0, context: { window: 200_000, tokens: 62_000, percent: 31 }, rateLimits: [] },
+    value: {
+      startedAt: T0,
+      context: { window: 200_000, tokens: 62_000, percent: 31 },
+      rateLimits: w.windows ?? [],
+      cost: COST,
+    },
   }))
+  on('session.info', () => ({ value: { transcriptPath: TRANSCRIPT } }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.cwd', () => ({ value: '/home/someone/work/proj' }))
+  // the engine hands hooks absolute paths of its own platform: compare them as /a/b
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
   on('fs.exists', (_, e) => ({
-    value: e.path.endsWith('dhv-kit.json') ? w.settings !== undefined : true,
+    value: e.path.endsWith('dhv-kit.json')
+      ? w.settings !== undefined
+      : e.path.endsWith('chat.jsonl') || w.files === undefined || norm(e.path) in w.files,
   }))
   on('fs.read', (_, e) => ({
-    value: e.path.endsWith('dhv-kit.json') ? (w.settings ?? '') : (w.transcript ?? ''),
+    value: e.path.endsWith('dhv-kit.json')
+      ? (w.settings ?? '')
+      : e.path.endsWith('chat.jsonl')
+        ? (w.transcript ?? '')
+        : (w.files?.[norm(e.path)]?.text ?? ''),
   }))
-  on('fs.stat', () => ({ value: { kind: 'file', size: 100, mtimeMs: 0, isLink: false } }))
+  on('fs.stat', (_, e) => ({
+    value: { kind: 'file', size: 100, mtimeMs: w.files?.[norm(e.path)]?.mtimeMs ?? 0, isLink: false },
+  }))
+  on('fs.write', (_, e) => {
+    if (w.writes !== undefined) w.writes[norm(e.path)] = e.text
+    return { value: undefined }
+  })
+  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+    const q = (e.questions as Array<{ question: string }>)[0]?.question ?? ''
+    w.asked?.push(q)
+    if (w.answer === undefined || w.answer === 'close') return { deny: 'closed' }
+    return { result: { questions: e.questions, answers: { [q]: w.answer } } }
+  })
   on('model.fork', (_, e) => {
     forks.push(e.prompt)
     const usage = {
@@ -85,7 +148,6 @@ async function boot($: Engine, on: On, w: World) {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
-  on('classic.Stop', () => ({}))
   on('turn.complete', () => ({ text: '' }))
   on('turn.step', async function* (_, e) {
     return {
@@ -108,13 +170,12 @@ async function boot($: Engine, on: On, w: World) {
   return { clock, forks }
 }
 
-/** One main-thread model reply, then the Stop that names the transcript. */
+/** One main-thread model reply (no Stop event: the band no longer needs one). */
 async function reply($: Engine) {
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'm', messageCount: 1 })
   for await (const _ of stream) {
     // drain
   }
-  await $.classic.Stop({ stop_hook_active: false, transcript_path: '/t/chat.jsonl' })
 }
 
 async function allText(ui: { findAll: (q: object) => Promise<ReadonlyArray<{ text?: string }>> }) {
@@ -239,7 +300,7 @@ test('Hebrew by default when there is no settings file', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await ui.find({ type: 'Text', text: /^חם/ }))?.text).toBe('חם 59:59')
   expect((await ui.find({ type: 'Text', text: /%/ }))?.text).toBe("צ'אט 31%")
-  expect((await ui.find({ type: 'Button', key: 'handoff' }))?.text).toBe("סיכום + צ'אט חדש")
+  expect((await ui.find({ type: 'Button', key: 'handoff' }))?.text).toBe('סיכום')
   await ui.unmount()
 })
 
@@ -371,4 +432,265 @@ test('the band switches to English once /start saves English, without a new chat
   await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'answer' })
   expect((await ui.find({ type: 'Text', text: /%/ }))?.text).toBe('chat 31%')
   await ui.unmount()
+})
+
+// ---- dollars: only where the person pays per use ---------------------------
+
+test('which seats are paid in dollars', () => {
+  expect(isPaidSeat('gateway', undefined, [])).toBe(true)
+  expect(isPaidSeat(null, 'https://llm.example.test', [])).toBe(true)
+  expect(isPaidSeat(null, 'https://api.anthropic.com', [])).toBe(false)
+  expect(isPaidSeat('team', undefined, [])).toBe(false)
+  expect(isPaidSeat(null, undefined, ['spend_limit'])).toBe(true)
+  // a subscription's windows win: no charge per chat there
+  expect(isPaidSeat('gateway', 'https://llm.example.test', ['five_hour', 'seven_day'])).toBe(false)
+  expect(seatFromSettings('{"seat":"gateway"}')).toBe('gateway')
+  expect(seatFromSettings('{"language":"he"}')).toBeNull()
+})
+
+test('dollar and budget text', () => {
+  expect(costText(0.8412)).toBe('~$0.84')
+  expect(costText(12)).toBe('~$12.00')
+  expect(costText(0.001)).toBeNull()
+  expect(budgetText('en', 41.6)).toBe('budget 42%')
+  expect(budgetText('he', 7)).toBe('תקציב 7%')
+})
+
+test('a gateway seat sees what the chat has cost, on every surface', async ($, on) => {
+  await boot($, on, { settings: '{"language":"en","seat":"gateway"}', transcript: replyLine(0, 900) })
+  await reply($)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+    expect((await ui.find({ type: 'Text', text: /^~\$/ }))?.text).toBe('~$0.84')
+    expect(await ui.find({ type: 'Text', text: /budget|תקציב/ })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('the gateway address alone is enough, before /start ever ran', async ($, on) => {
+  await boot($, on, { baseUrl: 'https://llm.example.test' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const shown = await ui.find({ type: 'Text', text: /^~\$/ })
+  expect(shown?.text).toBe('~$0.84')
+  expect((shown?.props as { dir?: string } | undefined)?.dir).toBe('ltr')
+  expect((await ui.find({ type: 'Button', key: 'start' }))?.text).toBe('התחלה')
+  await ui.unmount()
+})
+
+test('the dollars follow the engine as the chat goes on', async ($, on) => {
+  await boot($, on, { settings: '{"language":"en","seat":"gateway"}' })
+  await $.session.measure({
+    context: { window: 200_000, tokens: 90_000, percent: 45 },
+    rateLimits: [],
+    cost: { usd: 1.5 },
+    changed: ['cost', 'context'],
+  })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /^~\$/ }))?.text).toBe('~$1.50')
+  expect((await ui.find({ type: 'Text', text: /^chat/ }))?.text).toBe('chat 45%')
+  await ui.unmount()
+})
+
+test('the monthly budget shows when the gateway reports it, in Hebrew too', async ($, on) => {
+  await boot($, on, { settings: '{"seat":"gateway"}', windows: [{ kind: 'spend_limit', percentUsed: 41.6 }] })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /budget|תקציב/ }))?.text).toBe('תקציב 42%')
+  expect((await ui.find({ type: 'Text', text: /^~\$/ }))?.text).toBe('~$0.84')
+  await ui.unmount()
+})
+
+test('a Team seat never sees dollars, though the engine counts them', async ($, on) => {
+  await boot($, on, { settings: '{"language":"en","seat":"team"}' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await allText(ui)).includes('chat 31%')).toBe(true)
+  expect((await allText(ui)).includes('$')).toBe(false)
+  await ui.unmount()
+})
+
+test('a subscription never sees dollars, whatever the settings say', async ($, on) => {
+  await boot($, on, {
+    settings: '{"language":"en","seat":"gateway"}',
+    windows: [{ kind: 'five_hour', percentUsed: 12 }],
+  })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await allText(ui)).includes('chat 31%')).toBe(true)
+  expect((await allText(ui)).includes('$')).toBe(false)
+  await ui.unmount()
+})
+
+// ---- the cold-chat hold: a question with a send-anyway button ----------------
+
+/** A main-chat step as the log keeps it: its time, and what the next step reads. */
+function stepLine(at: number, size: number, extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    type: 'assistant',
+    isSidechain: false,
+    timestamp: new Date(at).toISOString(),
+    message: {
+      usage: {
+        input_tokens: 10,
+        cache_read_input_tokens: size - 10,
+        cache_creation_input_tokens: 0,
+        output_tokens: 0,
+        cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 },
+      },
+    },
+    ...extra,
+  })
+}
+
+const MARKER = '/home/someone/.claude/state/dhv-cold-sess-1.txt'
+const NOTES = '/home/someone/work/proj/HANDOFF.md'
+const SETTINGS = '/home/someone/.claude/settings.json'
+/** 90 minutes before the test starts: past the hour the cache lives. */
+const STALE = T0 - 90 * MINUTE
+
+/** A long chat (250k) whose last step is two hours old, in a repo, no notes. */
+function coldWorld(w: Partial<World> = {}): World {
+  return {
+    settings: '{"language":"he"}',
+    transcript: [stepLine(STALE - MINUTE, 240_000), stepLine(STALE, 250_000)].join('\n'),
+    files: { '/home/someone/work/proj/.git': { text: '' } },
+    writes: {},
+    asked: [],
+    ...w,
+  }
+}
+
+async function send($: Engine, text: string, kind: 'sdk' | 'task-notification' = 'sdk') {
+  return $.prompt.submit({ text, wait: false, origin: { kind } } as never) as Promise<{
+    text?: string
+    drop?: string
+  }>
+}
+
+test('the newest main-chat step, read as the dhv-team hook reads it', () => {
+  const a = stepLine(T0, 120_000)
+  const b = stepLine(T0 + MINUTE, 130_000, { isSidechain: true })
+  const c = JSON.stringify({ type: 'user', timestamp: 'x', message: { usage: { input_tokens: 1 } } })
+  expect(lastColdStep([a, b, c, '{"torn'].join('\n'))).toEqual({
+    stamp: new Date(T0).toISOString(),
+    size: 120_000,
+    minutes: 60,
+  })
+  // Python's splitlines breaks a line at a raw U+2028, so that step does not count there either
+  const raw = stepLine(T0 + 2 * MINUTE, 300_000).replace('"assistant"', '"assistant","t":"a\u2028b"')
+  expect(lastColdStep([a, raw].join('\n'))?.size).toBe(120_000)
+  // the five-minute cache of the newest step that shows one
+  const five = JSON.parse(stepLine(T0, 99)) as { message: { usage: { cache_creation: Record<string, number> } } }
+  five.message.usage.cache_creation.ephemeral_5m_input_tokens = 50
+  expect(lastColdStep([JSON.stringify(five), stepLine(T0 + 1, 99)].join('\n'))?.minutes).toBe(5)
+  expect(lastColdStep('')).toBeNull()
+})
+
+test('the cold hold follows the same switches and lines as the hook', () => {
+  expect(coldLine(undefined, undefined)).toBe(200_000)
+  expect(coldLine('50', '150')).toBe(50_000)
+  expect(coldLine('x', '150')).toBe(150_000)
+  expect(coldHoldFromSettings('{}')).toBe(true)
+  expect(coldHoldFromSettings('\uFEFF{"cold_hold":false}')).toBe(false)
+  expect(hasOwnColdGate('{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"py cold-cache-gate.py"}]}]}}')).toBe(true)
+  expect(hasOwnColdGate('{"hooks":{"Stop":[{"hooks":[{"command":"cold-cache-gate"}]}]}}')).toBe(false)
+  expect(hasOwnColdGate('not json')).toBe(false)
+  expect(safeId('a1-b2/../x')).toBe('a1-b2x')
+  expect(awayText('he', 75.9)).toBe('75 דקות')
+  expect(awayText('en', 200)).toBe('3 hours')
+  expect(parentDir('C:\\Users\\x')).toBe('C:\\Users')
+  expect(parentDir('C:\\Users')).toBe('C:\\')
+  expect(parentDir('C:\\')).toBeNull()
+  expect(parentDir('/home')).toBe('/')
+  expect(parentDir('/')).toBeNull()
+})
+
+test('a long chat gone cold asks in Hebrew; send anyway goes through and tells the hook', async ($, on) => {
+  const w = coldWorld({ answer: 'לשלוח בכל זאת' })
+  await boot($, on, w)
+  const r = await send($, 'עוד שאלה')
+  expect(r.text).toBe('עוד שאלה')
+  expect(w.asked?.length).toBe(1)
+  expect(w.asked?.[0]).toBe(coldQuestion('he', 90, false))
+  expect(w.asked?.[0]?.startsWith("הצ'אט הזה ארוך ועמד בלי שימוש 90 דקות")).toBe(true)
+  expect(w.writes?.[MARKER]).toBe(new Date(STALE).toISOString())
+})
+
+test("don't send drops the message and says what to do", async ($, on) => {
+  const w = coldWorld({ answer: 'לא לשלוח' })
+  await boot($, on, w)
+  const r = await send($, 'עוד שאלה')
+  expect(r.drop).toBe(COLD_WORDS.he.heldNone)
+  expect(w.writes?.[MARKER]).toBeUndefined()
+})
+
+test('closing the question leaves it to the hook beneath, which holds it as text', async ($, on) => {
+  const w = coldWorld({ answer: 'close' })
+  await boot($, on, w)
+  const r = await send($, 'עוד שאלה')
+  expect(r.text).toBe('עוד שאלה')
+  expect(w.writes?.[MARKER]).toBeUndefined()
+})
+
+test('fresh notes point to /clear, in English when /start chose English', async ($, on) => {
+  const w = coldWorld({
+    settings: '{"language":"en"}',
+    files: {
+      '/home/someone/work/proj/.git': { text: '' },
+      [NOTES]: { text: '# Handoff', mtimeMs: STALE + MINUTE },
+    },
+    answer: "Don't send",
+  })
+  await boot($, on, w)
+  const r = await send($, 'one more')
+  expect(w.asked?.[0]).toBe(coldQuestion('en', 90, true))
+  expect(w.asked?.[0]?.includes('/clear')).toBe(true)
+  expect(r.drop).toBe(COLD_WORDS.en.heldCurrent)
+})
+
+test('no question: a warm chat, a short one, a command, a message not typed by the person', async ($, on) => {
+  const w = coldWorld({
+    transcript: [stepLine(STALE, 150_000)].join('\n'),
+    answer: 'לא לשלוח',
+  })
+  await boot($, on, w)
+  expect((await send($, 'short chat')).text).toBe('short chat')
+  w.transcript = stepLine(STALE, 250_000)
+  expect((await send($, '/handoff')).text).toBe('/handoff')
+  expect((await send($, 'done', 'task-notification')).text).toBe('done')
+  await reply($) // a reply just now: warm by the band's own clock
+  expect((await send($, 'warm chat')).text).toBe('warm chat')
+  expect(w.asked?.length).toBe(0)
+})
+
+test('no question when switched off, when a personal gate runs, or when already answered', async ($, on) => {
+  const w = coldWorld({ settings: '{"language":"he","cold_hold":false}', answer: 'לא לשלוח' })
+  await boot($, on, w)
+  expect((await send($, 'a')).text).toBe('a')
+  w.settings = '{"language":"he"}'
+  w.files = {
+    '/home/someone/work/proj/.git': { text: '' },
+    [SETTINGS]: { text: '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"python cold-cache-gate.py"}]}]}}' },
+  }
+  expect((await send($, 'b')).text).toBe('b')
+  w.files = {
+    '/home/someone/work/proj/.git': { text: '' },
+    [MARKER]: { text: new Date(STALE).toISOString() + '\n' },
+  }
+  expect((await send($, 'c')).text).toBe('c')
+  expect(w.asked?.length).toBe(0)
+})
+
+test('kept warm by keep-warm: no question, and the hook is told the chat is warm', async ($, on) => {
+  const w = coldWorld({ answer: 'לא לשלוח' })
+  const { clock } = await boot($, on, w)
+  w.transcript = stepLine(T0, 250_000)
+  await reply($)
+  await clock.advance(1000)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'keep-warm' })
+  await ui.unmount()
+  await clock.advance(59 * MINUTE + 30_000) // inside the lead window: one refresh
+  await clock.advance(30 * MINUTE) // the log's step is now 90 minutes old
+  const r = await send($, 'back from lunch')
+  expect(r.text).toBe('back from lunch')
+  expect(w.asked?.length).toBe(0)
+  expect(w.writes?.[MARKER]).toBe(new Date(T0).toISOString())
 })

@@ -18,16 +18,18 @@ your DHV Claude account).
 - **Automatic handoff.** When a chat gets long, Claude stops, writes `HANDOFF.md` and tells you to type
   `/clear`. A fresh chat then carries on from the notes.
 - **Cold-chat warning.** Come back to a very long chat after a break and your first message is held back
-  once, with the cheaper way on. Send it again to carry on anyway.
+  once, with the cheaper way on and a Send anyway button.
 - **`/start`** is a guided tour that sets the kit up with you: it gets to know your work, connects your
-  tools (Outlook, Teams, SharePoint), sets up a work folder, does a first real task with you, and carries
-  on for as long as you like. Stop any time; `/start` later picks up where you left off. It also
+  tools (Outlook, Teams, SharePoint), sets up a work folder, and shows you the row above the prompt.
+  Stop any time; `/start` later picks up where you left off. It also
   switches the automatic parts on or off. `/start undo` takes it back out.
 - **Short answers by default**, with a bottom line when an answer runs long; a reminder to look for
   what already exists before building; and, in a folder that already uses git, a local save of every
   file Claude edits (nothing leaves your computer).
 - **A row above the prompt** showing how long Claude still remembers the chat cheaply and how full the
   chat is, with a button for notes and a new chat, and a **Start** button until you have begun `/start`.
+  On the company's pay-per-use set-up (a monthly budget) it also shows what the chat has cost so far,
+  in dollars (an estimate), and how much of the month's budget is used if the set-up reports it.
 - **`/kickoff`**, **`/market-scan`**, **`/qa`**, **`/humanizer`**, **`/tired`**:
   start a piece of work without rebuilding what exists, check it, and tidy its wording.
 - **`/guide`**: which tool for which job, and how to keep your usage limit for real work.
@@ -71,9 +73,10 @@ the newest `claude.exe` under `%LOCALAPPDATA%\Claude-Data\*\claude-code\` with `
 dhv-team@dhv-med`, then with `plugin uninstall dhv-band@dhv-med`." Close the app and open it again.
 
 ## For the maintainer
-- Lines depend on the seat: a Team seat hands off first at 200k tokens, then every 100k more; a
-  gateway seat (small monthly budget) at 100k, then every 50k, and its usage line is a quarter of the
-  Team one. The seat is `seat` in the person's settings file (written by `/start`), or a non-Anthropic
+- Lines depend on the seat: both hand off first at 200k tokens; then a Team seat every 100k more, a
+  gateway seat (small monthly budget) every 50k, and its usage line is a quarter of the Team one. The
+  gateway's first line was 100k until 3.1.0: a desktop chat starts near that, so it fired on a first
+  reply. Neither line fires before the person's third message, nor in a chat that opened with `/start`. The seat is `seat` in the person's settings file (written by `/start`), or a non-Anthropic
   `ANTHROPIC_BASE_URL`. Environment variables, in thousands of tokens, override the token lines:
   `DHV_HANDOFF_FIRST_K`, `DHV_HANDOFF_EVERY_K`, `DHV_COLD_K` (cold-chat warning, follows the first
   handoff line).
