@@ -1,5 +1,5 @@
 # DHV team kit for Claude: installer for Windows.
-# Run it in Windows PowerShell (not in a Claude chat), with this one line:
+# Run it in Windows PowerShell with this one line, or ask Claude to install the kit from the guide:
 #   irm https://raw.githubusercontent.com/DHV-med/claude-starter-kit/main/install.ps1 | iex
 # Running the same line again updates the kit. It needs no Git and no administrator rights: the kit is
 # downloaded as a zip into your own user folder and added to Claude Code from there.
@@ -10,6 +10,8 @@
 #   window before they read the result); the whole body is one script block that returns early instead.
 # - For tests only: DHV_KIT_SOURCE = a local zip to install instead of the GitHub download;
 #   DHV_KIT_TEST = 1 skips the Python install and the Claude restart (tests-live/nogit-install-test.ps1).
+# - Run from a Claude chat (Claude Code sets CLAUDECODE=1 in its shells), it never restarts Claude: that would
+#   close the very chat running it, and Read-Host gets no answer there, so it would have restarted at once.
 & {
     $ErrorActionPreference = 'Continue'
     $ProgressPreference = 'SilentlyContinue'      # the progress bar makes downloads far slower in PowerShell 5.1
@@ -17,6 +19,7 @@
     $zipUrl = 'https://github.com/DHV-med/claude-starter-kit/archive/refs/heads/main.zip'
     $kitDir = Join-Path $env:USERPROFILE '.claude\dhv-kit'
     $test = ($env:DHV_KIT_TEST -eq '1')
+    $inChat = ($env:CLAUDECODE -eq '1')
 
     function Say([string]$text, [string]$color = 'Gray') { Write-Host $text -ForegroundColor $color }
     function Fail([string]$text) {
@@ -209,6 +212,12 @@
     $start = Get-StartApps -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Claude' } | Select-Object -First 1
     if ($test) {
         Say ("(test run: Claude is " + $(if ($running.Count) { 'running' } else { 'not running' }) + "; not restarting it)")
+        return
+    }
+    if ($inChat) {
+        Say 'To finish: close Claude completely and open it again (your chats are kept).' 'Cyan'
+        Say 'Then open the Code tab and start a new chat: a new row appears above the box where you type.' 'Cyan'
+        Say ''
         return
     }
     if ($running.Count) {
