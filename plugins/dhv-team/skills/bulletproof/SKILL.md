@@ -1,8 +1,7 @@
 ---
 name: bulletproof
-description: Pressure-test an idea or plan before building it - is this the best route, what are the alternatives (including buying instead of building), where is the logic thin, what was forgotten, and a keep/change/stop verdict. Use on /bulletproof, /bulletproof grill, "poke holes", "devil's advocate", "is this the right approach", "grill me", "תנקב חורים", "האם זה הכיוון הנכון".
-argument-hint: [grill] [the idea, in a sentence] (default: the plan being discussed in this chat)
-disable-model-invocation: true
+description: Pressure-test an idea or plan before building it - is this the best route, what are the alternatives (including buying instead of building), where is the logic thin, what was forgotten, and a keep/change/stop verdict. Use on /bulletproof, /bulletproof grill, "poke holes", "devil's advocate", "is this the right approach", "grill me", "תנקב חורים", "האם זה הכיוון הנכון". Run it only when the person asks for it; otherwise suggest it in one sentence.
+argument-hint: "[grill] [the idea, in a sentence] (default: the plan being discussed in this chat)"
 ---
 
 # /bulletproof - is this the right path at all?

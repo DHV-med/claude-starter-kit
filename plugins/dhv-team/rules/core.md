@@ -16,6 +16,11 @@ command to run themselves.
   only at the heading you need.
 - Each fact lives in one file: the why in the decisions month file, the state in HANDOFF.md, the open
   items in OPEN.md. A reply shows only this turn's live Blocked and Decide items, one line each.
+- A `Shared folder:` line in HANDOFF.md is where final versions go; the whole group sees it. Copy a
+  file there only when the person asks for that file, after offering `/check`.
+- Kit commands are replaced on every update: to change one, copy its folder to
+  `~/.claude/skills/<name>-mine`, rename it and drop the original's triggers; never edit the installed
+  copy. Where a `-mine` copy exists, use it.
 - New here, or asks what the kit does or how to use Claude well: point to `/start` (set-up) and `/guide`.
 
 ## Working with the person

@@ -1,6 +1,6 @@
 {
   "name": "dhv-band",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "A quiet row above the prompt: how long the chat's short-term memory stays warm, how full the chat is, on a pay-per-use seat what the chat has cost in dollars, a keep-warm switch and a save-notes button. Before a message to a long chat gone cold, it asks first, with a send-anyway button",
   "author": {
     "name": "DHV"

@@ -59,7 +59,7 @@ BANNER_LINE = {
 }
 # Claude's own reply ends with one of these after a handoff. The third is Dan's personal banner; the
 # last two close a handoff whose notes were given as a block to paste (a plain chat, or no folder could
-# be made). Notes saved to a new folder under Documents close with the HANDOFF.md line, so they match too.
+# be made). Notes saved to a new work folder close with the HANDOFF.md line, so they match too.
 BANNERS = ("\U0001F6D1 **Notes saved to HANDOFF.md", "\U0001F6D1 **הסיכום נשמר ב-HANDOFF.md",
            "\U0001F6D1 **Handoff done (", "\U0001F6D1 Open a new chat and paste the notes",
            "\U0001F6D1 פתחו צ'אט חדש והדביקו את הסיכום")
@@ -183,37 +183,88 @@ def find_handoff(cwd):
     return None
 
 
+def norm(p):
+    return os.path.normcase(os.path.abspath(p)).rstrip("\\/")
+
+
+def inside(d, parent):
+    """True when folder d is parent itself or anywhere below it."""
+    if not parent:
+        return False
+    d, parent = norm(d), norm(parent)
+    return d == parent or d.startswith(parent + os.sep)
+
+
+def onedrive_work():
+    """The work OneDrive folder (synced to the company's SharePoint), or "" on a PC without one. Only
+    OneDriveCommercial: plain %OneDrive% can be a personal account, and work files must not land there."""
+    p = os.environ.get("OneDriveCommercial", "")
+    return p if p and os.path.isdir(p) else ""
+
+
+def documents_dir():
+    """Documents where Windows keeps it (moved into OneDrive on many PCs); trusted only inside the home
+    folder, else the plain one under home."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            p = os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0])
+        if inside(p, HOME) and norm(p) != norm(HOME):
+            return p
+    except Exception:
+        pass
+    return os.path.join(HOME, "Documents")
+
+
+def folder_home():
+    """Where Claude makes a new work folder: a Claude folder in the work OneDrive, so it syncs to the
+    company's SharePoint while staying on this PC. Documents already inside that OneDrive: the Claude
+    folder in Documents, so a PC that had one keeps one tree. No work OneDrive: Documents too.
+    Same rule in run.ps1."""
+    docs, od = documents_dir(), onedrive_work()
+    if od and not inside(docs, od):
+        return os.path.join(od, "Claude")
+    return os.path.join(docs, "Claude")
+
+
 def no_work_folder(cwd):
     """True when this chat runs where notes must never be written: a temp or scratch folder (cleared
     without warning), the home folder and its catch-all folders (unrelated work would overwrite each
-    other's notes), the app's own folder, or a drive root. A chat opened with no folder picked lands in
-    one of these."""
-    def norm(p):
-        return os.path.normcase(os.path.abspath(p)).rstrip("\\/")
-    d, home = norm(cwd), norm(HOME)
-
-    def inside(parent):
-        parent = norm(parent)
-        return bool(parent) and (d == parent or d.startswith(parent + os.sep))
+    other's notes; the OneDrive folder and its Desktop / Documents / Downloads count too), the app's own
+    folder, or a drive root. A chat opened with no folder picked lands in one of these."""
+    d = norm(cwd)
     temps = [os.environ.get(k) for k in ("TEMP", "TMP", "TMPDIR")]
     temps.append(os.path.join(HOME, "AppData", "Local", "Temp"))
-    if any(inside(t) for t in temps if t):
+    if any(inside(d, t) for t in temps if t):
         return True
-    if d == home or d in [norm(os.path.join(HOME, n)) for n in ("Desktop", "Documents", "Downloads")]:
+    od = onedrive_work()
+    roots = [HOME] + ([od] if od else [])
+    catch = roots + [os.path.join(r, n) for r in roots for n in ("Desktop", "Documents", "Downloads")]
+    if d in [norm(c) for c in catch + [documents_dir()]]:
         return True
-    if inside(os.path.join(HOME, ".claude")):
+    if inside(d, os.path.join(HOME, ".claude")):
         return True
     return len(d) <= 2                           # "c:" or "": a drive root
+
+
+def folder_rule():
+    """Said in every chat: where a new work folder goes, as a real path (Claude left to expand a variable
+    could land in a personal OneDrive). Same wording in run.ps1."""
+    where = ("the person's work OneDrive: it stays on this PC and syncs to the company's SharePoint"
+             if onedrive_work() else "this PC has no work OneDrive")
+    return ("A new work folder (from /kickoff, /start, or notes saved from a chat outside any folder) goes in "
+            "%s\\<name> (%s), the name two to four English words from the work, lowercase with dashes; "
+            "taken by other work: add -2. A git repo goes outside OneDrive." % (folder_home(), where))
 
 
 NO_FOLDER_RULE = (
     "This chat has no work folder: it runs in %s, a temporary or catch-all place. Files written here can "
     "be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or "
     "DECISIONS.md here. When the work here produces a file to keep or notes to save, do not ask where: "
-    "make a folder for it in the Documents folder (where Windows keeps it, often inside OneDrive), "
-    "`Claude\\<name>`, the name two to four English words from the work, lowercase with dashes; save "
-    "there and say in one plain line where it is, the folder as a link. In the desktop app also move "
-    "this chat there (`change_directory`). A folder the person names always wins.")
+    "make a new work folder for it where the rule above says, save there and say in one plain line "
+    "where it is, the folder as a link. In the desktop app also move this chat there "
+    "(`change_directory`). A folder the person names always wins.")
 
 
 def levels(ctx, dollars, L):
@@ -373,10 +424,12 @@ def last_step(path):
 
 
 def own_hooks(event):
-    """Commands the person already runs for this event from their own settings.json. Dan (and anyone
-    who ran the context-coach installer) has a personal gate; running two would ask twice."""
+    """Commands the person already runs for this event from their own settings.json. The maintainer (and
+    anyone who ran the context-coach installer) has a personal gate; running two would ask twice. The
+    file is where Claude Code reads it: CLAUDE_CONFIG_DIR when set (a second profile), else ~/.claude."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
     try:
-        with open(os.path.join(HOME, ".claude", "settings.json"), encoding="utf-8") as fh:
+        with open(os.path.join(base, "settings.json"), encoding="utf-8") as fh:
             groups = (json.load(fh).get("hooks") or {}).get(event) or []
         return " ".join(h.get("command", "") for g in groups for h in g.get("hooks", []))
     except Exception:
@@ -448,7 +501,7 @@ def stop(ev):
         reason = head + (
             "Run the handoff skill now. This chat has no work folder (it runs in %s), so write nothing "
             "here and ask the person nothing: follow the skill's no-work-folder case, which saves the notes "
-            "in a new folder under their Documents folder and says where. End your reply with the skill's "
+            "in a new work folder where the opening rules say, and says where. End your reply with the skill's "
             "closing line for that case." % cwd)
     else:
         reason = head + (
@@ -512,6 +565,7 @@ def start(ev):
     lang = conf["language"]
     out.append("This person's reply language (their kit settings): %s. If they write in another language, "
                "answer in that one." % {"he": "Hebrew", "en": "English"}[lang])
+    out.append(folder_rule())
     if no_work_folder(cwd):
         out.append(NO_FOLDER_RULE % cwd)
     if ev.get("source") in (None, "startup", "clear") and "context-coach" not in own_hooks("SessionStart"):

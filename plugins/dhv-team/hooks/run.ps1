@@ -50,14 +50,27 @@ try {
     # NO_FOLDER_RULE do in handoff_gate.py (keep the two wordings the same).
     $here = $cwd.TrimEnd('\', '/').ToLower()
     $homeDir = $env:USERPROFILE.TrimEnd('\').ToLower()
-    $none = ($here -eq $homeDir) -or ($here.Length -le 2) -or (@("$homeDir\desktop", "$homeDir\documents", "$homeDir\downloads") -contains $here)
+    # Where a new work folder goes (folder_home() in handoff_gate.py): the work OneDrive's Claude folder,
+    # or Documents\Claude when Documents already sits inside that OneDrive or there is no work OneDrive.
+    $od = ''
+    if ($env:OneDriveCommercial -and (Test-Path -LiteralPath $env:OneDriveCommercial)) { $od = $env:OneDriveCommercial.TrimEnd('\').ToLower() }
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    if (-not $docs -or -not $docs.ToLower().StartsWith($homeDir + '\')) { $docs = Join-Path $env:USERPROFILE 'Documents' }
+    $docs = $docs.TrimEnd('\')
+    $docsInOd = $od -and ($docs.ToLower() -eq $od -or $docs.ToLower().StartsWith($od + '\'))
+    $newHome = if ($od -and -not $docsInOd) { Join-Path $env:OneDriveCommercial.TrimEnd('\') 'Claude' } else { Join-Path $docs 'Claude' }
+    $where = if ($od) { "the person's work OneDrive: it stays on this PC and syncs to the company's SharePoint" } else { 'this PC has no work OneDrive' }
+    $parts += "A new work folder (from /kickoff, /start, or notes saved from a chat outside any folder) goes in $newHome\<name> ($where), the name two to four English words from the work, lowercase with dashes; taken by other work: add -2. A git repo goes outside OneDrive."
+    $catch = @($homeDir, "$homeDir\desktop", "$homeDir\documents", "$homeDir\downloads", $docs.ToLower())
+    if ($od) { $catch += @($od, "$od\desktop", "$od\documents", "$od\downloads") }
+    $none = ($here.Length -le 2) -or ($catch -contains $here)
     foreach ($b in @($env:TEMP, $env:TMP, "$homeDir\appdata\local\temp", "$homeDir\.claude")) {
         if (-not $b) { continue }
         $b = $b.TrimEnd('\').ToLower()
         if ($here -eq $b -or $here.StartsWith($b + '\')) { $none = $true }
     }
     if ($none) {
-        $parts += 'This chat has no work folder: it runs in ' + $cwd + ', a temporary or catch-all place. Files written here can be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or DECISIONS.md here. When the work here produces a file to keep or notes to save, do not ask where: make a folder for it in the Documents folder (where Windows keeps it, often inside OneDrive), `Claude\<name>`, the name two to four English words from the work, lowercase with dashes; save there and say in one plain line where it is, the folder as a link. In the desktop app also move this chat there (`change_directory`). A folder the person names always wins.'
+        $parts += 'This chat has no work folder: it runs in ' + $cwd + ', a temporary or catch-all place. Files written here can be lost, and notes saved here are not found by the next chat. Never write HANDOFF.md, OPEN.md or DECISIONS.md here. When the work here produces a file to keep or notes to save, do not ask where: make a new work folder for it where the rule above says, save there and say in one plain line where it is, the folder as a link. In the desktop app also move this chat there (`change_directory`). A folder the person names always wins.'
     }
     # The nearest HANDOFF.md from here up to the top of the git repo; outside a repo, this folder only.
     $notes = Join-Path $cwd 'HANDOFF.md'

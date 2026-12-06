@@ -11,19 +11,21 @@ Write the notes in the person's language; file names and code stay as they are.
 First work out whether this chat has a **work folder**. It does not when the current folder is any of
 these, or when the chat's opening rules said "This chat has no work folder":
 - a temp or scratch folder (anything under `AppData\Local\Temp`, `%TEMP%`, a scratchpad);
-- the person's home folder itself, or Desktop, Documents or Downloads themselves (a subfolder is fine);
+- the person's home folder or OneDrive folder itself, or Desktop, Documents or Downloads themselves (a
+  subfolder is fine);
 - the app's own folder (`.claude`), a drive root, a system or program folder.
 
 Then:
 - **A work folder you can write to** (Claude Code, Cowork): `HANDOFF.md` in it - inside a git repo, in
   the repo's top folder. A fresh chat opened anywhere in that folder is handed the file automatically.
-  Overwrite any existing HANDOFF.md.
+  Overwrite any existing HANDOFF.md, but first copy its `Shared folder:` line, unchanged, to the top of
+  the new one.
 - **No work folder, but you can write files.** Never write the notes here: a temp folder is cleared
   without warning and the next chat would not find them. Do not ask the person anything and do not
   explain the problem: make a folder for this work and save there.
-  1. In their Documents folder (where Windows keeps it, often inside OneDrive): `Claude\<name>`, the
-     name two to four English words from the work, lowercase with dashes (`Claude\odour-report`; a
-     folder this chat already made: use it again; taken by other work: add `-2`).
+  1. Where the chat's opening rules say a new work folder goes (the work OneDrive's `Claude` folder):
+     `<name>`, two to four English words from the work, lowercase with dashes (`Claude\odour-report`;
+     a folder this chat already made: use it again; taken by other work: add `-2`).
   2. Write `HANDOFF.md` there (and `OPEN.md` / the decisions files when there is something for them).
   3. In the desktop app, move this chat there (`change_directory`), so the work that follows lands there.
   Only when no folder can be made there: show the notes in one block to paste into a new chat.

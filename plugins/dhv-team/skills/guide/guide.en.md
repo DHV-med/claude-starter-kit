@@ -21,7 +21,7 @@
 - Gives chats clear titles in the app, so you can find them again.
 - Offers `/check` before you send something out.
 - When Python is on the computer: stops a chat that has grown long and saves notes, and holds back the first message to a long chat that sat for a long time (it asks first; you can send anyway).
-- When a chat has no work folder, saves your notes in a folder of their own under Documents\Claude and tells you where, so they never get lost.
+- When a chat has no work folder, saves your notes in a folder of their own under OneDrive\Claude (it syncs to SharePoint) and tells you where, so they never get lost.
 - Keeps answers short and to the point, with a bottom line when they run long (switch it off in `/start`).
 - Reminds Claude to look for what already exists before building something new.
 - In a folder that already uses git: saves each file Claude edits, on your computer only, so a bad edit can be undone.
@@ -46,6 +46,7 @@ The commands work in the Code tab.
 | `/kickoff` | Start a new piece of work: what already exists, the smallest version, a rough plan |
 | `/market-scan` | Does a solution already exist? A wide look before building anything |
 | `/qa` | A careful check of the work in front of you: against the request, Hebrew layout, Excel and Word, counts |
+| `/dhv-letter` | Turn a Hebrew Word letter into a DHVmed letter: logo, footer, right-to-left (needs Python and Word) |
 | `/humanizer` | Rewrite text that sounds like AI so it sounds human |
 | `/tired` | Very short answers for the rest of the chat |
 

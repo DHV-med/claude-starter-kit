@@ -1,7 +1,7 @@
 ---
 name: check
 description: Check a document or code before it is sent, published or shared - numbers traced to a source, client and confidential details, invented references, AI-sounding wording, right-to-left layout; for code, secrets and client data. Use on /check, "check before I send", "is this ready to send", "בדוק לפני שליחה", "תבדוק את המסמך", "אפשר לשלוח?".
-argument-hint: the file or text to check (default: what this chat just produced)
+argument-hint: "the file or text to check (default: what this chat just produced)"
 ---
 
 A last look before something leaves the person's hands. Read-only: report, then fix only what the

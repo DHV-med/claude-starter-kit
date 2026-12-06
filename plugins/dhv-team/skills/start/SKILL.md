@@ -173,11 +173,11 @@ Record what got connected or added in `tour.connected`.
 In one line: Claude works best inside the folder of one piece of work; its files and its notes live
 there, and a new chat carries on from them. Then one button question: "Shall I make a folder for your
 work?" - make one for me (Recommended) / I have one, I'll pick it.
-- **Make one:** in their Documents folder (where Windows keeps it, often inside OneDrive), create
-  `Claude\<name>`, the name two to four English words from what they work on, lowercase with dashes
+- **Make one:** where the chat's opening rules say a new work folder goes (the work OneDrive's `Claude`
+  folder, so it syncs to SharePoint and stays on this PC), create `<name>`, the name two to four English words from what they work on, lowercase with dashes
   (`Claude\odour-reports`). Lay the three note files in it (below) without asking: it is new and theirs.
 - **They pick one:** open the folder picker where the app has one (`request_directory`), or take the path
-  they type. Never a temp folder, the home folder, or Desktop, Documents or Downloads themselves. Then
+  they type. Never a temp folder, the home or OneDrive folder, or Desktop, Documents or Downloads themselves. Then
   ask once, with buttons, whether to lay the three note files there.
 The note files, only those missing: `HANDOFF.md`, `OPEN.md` (sections `## Blocked`, `## Decide`,
 `## Parked`, `## Closed`, each a table `| # | item | trigger |`), `DECISIONS.md` (an index) and

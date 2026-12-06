@@ -35,6 +35,8 @@ your DHV Claude account).
 - **`/guide`**: which tool for which job, and how to keep your usage limit for real work.
 - **`/check`** before you send something: numbers traced to a source, client details, invented
   references, AI-sounding wording, Hebrew layout; for code, passwords and client data.
+- **`/dhv-letter`** turns a Hebrew Word letter into a DHVmed letter: logo, footer, right-to-left
+  (needs Python and Word on the PC).
 - **Clear chat titles** in the Claude app, so you can find a chat again.
 - **`/bulletproof`** pokes holes in a plan before you build it; **`/context-coach`** shows where your
   usage goes (Code tab only).

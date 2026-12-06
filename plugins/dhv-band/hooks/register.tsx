@@ -281,7 +281,9 @@ async function judgeCold($: $): Promise<ColdVerdict | null> {
     if (!coldHoldFromSettings(text)) return null // switched off in /start
     language = langFromSettings(text.replace(/^﻿/, ''))
   }
-  const own = `${home}/.claude/settings.json`
+  // the person's own settings, where Claude Code reads them (the hook's own_hooks): a second profile's folder when set
+  const profile = (await $.env.get('CLAUDE_CONFIG_DIR'))?.replace(/[\\/]+$/, '')
+  const own = profile ? `${profile}/settings.json` : `${home}/.claude/settings.json`
   if ((await $.fs.exists(own)) && hasOwnColdGate(await $.fs.read(own))) return null
   if (mod.transcriptPath === '') mod.transcriptPath = (await $.session.info()).transcriptPath
   if (mod.transcriptPath === '') return null

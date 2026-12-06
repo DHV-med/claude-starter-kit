@@ -68,6 +68,8 @@ type World = {
   forkReads?: number
   /** ANTHROPIC_BASE_URL as the engine's environment has it. */
   baseUrl?: string
+  /** CLAUDE_CONFIG_DIR: a second Claude Code profile, whose settings.json is the person's own. */
+  profile?: string
   /** the rate-limit windows the engine reports (kind, percent used). */
   windows?: ReadonlyArray<{ kind: string; percentUsed: number }>
   /**
@@ -93,7 +95,11 @@ const COST = { usd: 0.8412 }
 async function boot($: Engine, on: On, w: World) {
   const clock = mock.clock(on, { now: T0 })
   mock.store(on, w.store ?? {})
-  mock.env(on, { USERPROFILE: '/home/someone', ...(w.baseUrl ? { ANTHROPIC_BASE_URL: w.baseUrl } : {}) })
+  mock.env(on, {
+    USERPROFILE: '/home/someone',
+    ...(w.baseUrl ? { ANTHROPIC_BASE_URL: w.baseUrl } : {}),
+    ...(w.profile ? { CLAUDE_CONFIG_DIR: w.profile } : {}),
+  })
   const forks: string[] = []
   on('command.register', () => ({ value: { command: 'band' } }))
   on('command.list', () => ({ value: [] }))
@@ -676,6 +682,20 @@ test('no question when switched off, when a personal gate runs, or when already 
   }
   expect((await send($, 'c')).text).toBe('c')
   expect(w.asked?.length).toBe(0)
+})
+
+test("a second profile's own settings decide, not the home folder's", async ($, on) => {
+  const gate = { text: '{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"python cold-cache-gate.py"}]}]}}' }
+  const w = coldWorld({
+    profile: '/home/someone/test-profile/',
+    files: { '/home/someone/work/proj/.git': { text: '' }, [SETTINGS]: gate },
+    answer: 'לא לשלוח',
+  })
+  await boot($, on, w)
+  expect((await send($, 'a')).drop).toBe(COLD_WORDS.he.heldNone)
+  w.files = { '/home/someone/work/proj/.git': { text: '' }, '/home/someone/test-profile/settings.json': gate }
+  expect((await send($, 'b')).text).toBe('b')
+  expect(w.asked?.length).toBe(1)
 })
 
 test('kept warm by keep-warm: no question, and the hook is told the chat is warm', async ($, on) => {
