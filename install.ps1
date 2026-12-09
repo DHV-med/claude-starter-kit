@@ -145,6 +145,9 @@
     #      buffer) instead of near 1M. Well above the kit's own stop (200k), so the stop comes first; it matters
     #      where the stop is off (no Python). The row's "chat N%" then counts against 300k, not 1M.
     #    - CLAUDE_CODE_DISABLE_FAST_MODE: fast mode uses up the limit far faster per message.
+    #    - cleanupPeriodDays 60: Claude Code deletes a saved chat 30 days after its last activity by default,
+    #      so a project that waits a month on a client loses what no summary caught. The extra month costs
+    #      little disk (a heavy user's busiest month of chats: about 2 GB, on this PC only).
     # A file this step cannot read is left exactly as it was (the copy from step 3 is there either way).
     try {
         $s = $null
@@ -159,6 +162,9 @@
         if (-not $ownModel) { $s | Add-Member -NotePropertyName model -NotePropertyValue 'sonnet'; $added += 'model' }
         if ($null -eq $s.PSObject.Properties['autoCompactWindow']) {
             $s | Add-Member -NotePropertyName autoCompactWindow -NotePropertyValue 300000; $added += 'autoCompactWindow'
+        }
+        if ($null -eq $s.PSObject.Properties['cleanupPeriodDays']) {
+            $s | Add-Member -NotePropertyName cleanupPeriodDays -NotePropertyValue 60; $added += 'cleanupPeriodDays'
         }
         if ($null -eq $s.PSObject.Properties['env']) { $s | Add-Member -NotePropertyName env -NotePropertyValue (New-Object psobject) }
         if ($s.env -is [Management.Automation.PSCustomObject]) {

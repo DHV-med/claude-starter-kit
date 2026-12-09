@@ -318,6 +318,20 @@ test('nothing before the first reply but the chat fill', async ($, on) => {
   await ui.unmount()
 })
 
+test('a settings file saved with a byte-order mark still draws the row', async ($, on) => {
+  // Windows PowerShell 5.1 and Notepad put the mark at the start of a file they save
+  await boot($, on, {
+    settings: '﻿{"language":"en","seat":"gateway","tour":{"done":["about"]}}',
+    transcript: replyLine(1200, 0),
+  })
+  await reply($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /^chat/ }))?.text).toBe('chat 31%')
+  expect(await ui.find({ type: 'Text', text: /warm/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'start' })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a broken settings file leaves the row empty', async ($, on) => {
   await boot($, on, { settings: '{oops', transcript: replyLine(1200, 0) })
   await reply($)

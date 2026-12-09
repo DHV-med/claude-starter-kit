@@ -101,9 +101,18 @@ export function lifetimeFromTranscript(text: string): 5 | 60 | null {
   return null
 }
 
+/**
+ * JSON text with any leading byte-order mark taken off: Windows PowerShell 5.1
+ * and Notepad add one when they save a file, and JSON.parse refuses it, which
+ * left the whole row empty on a PC where the settings file had been edited.
+ */
+export function parseSettings(text: string): unknown {
+  return JSON.parse(text.replace(/^﻿/, ''))
+}
+
 /** The language a dhv-kit.json text names; Hebrew unless it says "en". Throws on bad JSON. */
 export function langFromSettings(text: string): Lang {
-  const parsed: unknown = JSON.parse(text)
+  const parsed: unknown = parseSettings(text)
   if (typeof parsed !== 'object' || parsed === null) return 'he'
   return (parsed as Record<string, unknown>).language === 'en' ? 'en' : 'he'
 }
@@ -114,7 +123,7 @@ export function langFromSettings(text: string): Lang {
  * keeps the button away rather than nag on a broken file).
  */
 export function needsStartFromSettings(text: string): boolean {
-  const parsed: unknown = JSON.parse(text)
+  const parsed: unknown = parseSettings(text)
   if (typeof parsed !== 'object' || parsed === null) return true
   const tour = (parsed as Record<string, unknown>).tour
   if (typeof tour !== 'object' || tour === null) return true
@@ -124,7 +133,7 @@ export function needsStartFromSettings(text: string): boolean {
 
 /** The seat a dhv-kit.json text records ("gateway", "team"), or null. Throws on bad JSON. */
 export function seatFromSettings(text: string): string | null {
-  const parsed: unknown = JSON.parse(text)
+  const parsed: unknown = parseSettings(text)
   if (typeof parsed !== 'object' || parsed === null) return null
   const seat = (parsed as Record<string, unknown>).seat
   return typeof seat === 'string' ? seat : null
